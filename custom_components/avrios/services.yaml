@@ -1,0 +1,21 @@
+report_mileage:
+  fields:
+    mileage:
+      required: false
+      example: 48250
+      selector:
+        number:
+          min: 0
+          max: 2000000
+          step: 1
+          unit_of_measurement: km
+          mode: box
+    date:
+      required: false
+      selector:
+        datetime:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: avrios

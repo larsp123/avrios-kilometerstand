@@ -1,0 +1,141 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Avrios verbinden",
+        "description": "Melde dich in einem privaten Browserfenster unter app.avrios.com/driver-dashboard an, öffne die Entwicklertools (F12) → Anwendung → Cookies und kopiere den Wert des Cookies `app.rt`. Danach das Fenster schließen, ohne dich abzumelden (Abmelden macht den Token ungültig).",
+        "data": {
+          "refresh_token": "Refresh-Token (Cookie app.rt)",
+          "vehicle_driver_mapping_uuid": "Fahrzeug-ID (optional)"
+        },
+        "data_description": {
+          "refresh_token": "Der Wert des Cookies `app.rt`. Auch `app.rt=…` wird akzeptiert.",
+          "vehicle_driver_mapping_uuid": "Nur nötig, wenn das Fahrzeug nicht automatisch gefunden wird: die Adresse der Seite „Kilometerstand melden“ (…/driver-dashboard/mileages/<ID>) oder nur die ID."
+        }
+      },
+      "vehicle": {
+        "title": "Fahrzeug wählen",
+        "data": {
+          "vehicle": "Fahrzeug"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Avrios neu verbinden",
+        "description": "Der gespeicherte Token für {vehicle} ist abgelaufen. Hol dir wie bei der Einrichtung einen neuen Wert des Cookies `app.rt`.",
+        "data": {
+          "refresh_token": "Refresh-Token (Cookie app.rt)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Avrios hat den Token abgelehnt. Bitte einen frischen Wert von `app.rt` kopieren.",
+      "blocked": "Der Schutz vor automatisierten Zugriffen von Avrios hat die Anfrage blockiert. Diese Integration kann Avrios von hier aus nicht erreichen.",
+      "cannot_connect": "Avrios ist nicht erreichbar oder hat unerwartet geantwortet. Details stehen im Log.",
+      "no_vehicle": "Kein zugeordnetes Fahrzeug gefunden. Bitte die Fahrzeug-ID angeben.",
+      "invalid_uuid": "Darin steckt keine gültige Fahrzeug-ID.",
+      "unknown": "Unerwarteter Fehler, Details stehen im Log."
+    },
+    "abort": {
+      "already_configured": "Dieses Fahrzeug ist bereits eingerichtet.",
+      "reauth_successful": "Avrios ist wieder verbunden."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Automatische Meldung nach dem Laden",
+        "description": "Wenn der Auslöser von „an“ auf „aus“ wechselt (z. B. Auto von der Wallbox abgesteckt), wird der Kilometerstand an Avrios gemeldet.",
+        "data": {
+          "odometer_entity": "Kilometerstand-Sensor",
+          "trigger_entity": "Auslöser „Laden beendet“",
+          "refresh_button": "Button zum Aktualisieren der Fahrzeugdaten (optional)",
+          "wait_minutes": "Max. Wartezeit auf aktuellen Kilometerstand",
+          "min_connected_minutes": "Mindestdauer „an“ vor dem Melden"
+        },
+        "data_description": {
+          "odometer_entity": "Zum Beispiel der Odometer-Sensor der Tesla-Integration.",
+          "trigger_entity": "Ein Binärsensor, der während des Ladens bzw. Einsteckens „an“ ist, z. B. evcc „verbunden“. Leer lassen, um nur manuell zu melden.",
+          "refresh_button": "Wird beim Ladeende gedrückt, damit das Fahrzeug einen frischen Kilometerstand liefert (z. B. „Force data update“).",
+          "wait_minutes": "So lange wird auf einen nach dem Ladeende aktualisierten Wert gewartet, danach wird der letzte gültige Wert gemeldet.",
+          "min_connected_minutes": "Kürzere Zustände (Wackelkontakt, kurz eingesteckt) lösen keine Meldung aus."
+        }
+      }
+    },
+    "error": {
+      "odometer_required": "Für die automatische Meldung wird ein Kilometerstand-Sensor benötigt."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reported_mileage": {
+        "name": "Gemeldeter Kilometerstand",
+        "state_attributes": {
+          "usage_type": { "name": "Art" },
+          "vehicle": { "name": "Fahrzeug" }
+        }
+      },
+      "reported_date": {
+        "name": "Gemeldet am"
+      },
+      "last_attempt": {
+        "name": "Letzter Meldeversuch",
+        "state": {
+          "reported": "Gemeldet",
+          "unchanged": "Unverändert, nicht gemeldet",
+          "lower_than_reported": "Niedriger als gemeldet, abgelehnt"
+        }
+      }
+    },
+    "button": {
+      "report_now": {
+        "name": "Kilometerstand jetzt melden"
+      }
+    }
+  },
+  "exceptions": {
+    "mileage_too_low": {
+      "message": "{value} km ist kein plausibler Kilometerstand."
+    },
+    "mileage_lower": {
+      "message": "{value} km ist niedriger als der bei Avrios gemeldete Stand von {previous} km."
+    },
+    "auth_failed": {
+      "message": "Der Avrios-Token ist abgelaufen. Bitte die Integration neu verbinden."
+    },
+    "blocked": {
+      "message": "Der Schutz vor automatisierten Zugriffen von Avrios hat die Anfrage blockiert."
+    },
+    "report_failed": {
+      "message": "Avrios hat die Meldung nicht angenommen: {error}"
+    },
+    "select_entry": {
+      "message": "Bitte angeben, für welches Avrios-Fahrzeug gemeldet werden soll."
+    },
+    "no_odometer_entity": {
+      "message": "Kein Kilometerstand angegeben und in den Optionen ist kein Kilometerstand-Sensor gewählt."
+    },
+    "odometer_unavailable": {
+      "message": "{entity_id} liefert gerade keinen gültigen Kilometerstand."
+    }
+  },
+  "services": {
+    "report_mileage": {
+      "name": "Kilometerstand melden",
+      "description": "Meldet einen Kilometerstand an Avrios. Ohne Angabe wird der Wert des Kilometerstand-Sensors aus den Optionen verwendet.",
+      "fields": {
+        "mileage": {
+          "name": "Kilometerstand",
+          "description": "Kilometerstand in km. Leer lassen, um den Sensor aus den Optionen zu verwenden."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Zeitpunkt der Ablesung. Standard: jetzt."
+        },
+        "config_entry_id": {
+          "name": "Fahrzeug",
+          "description": "Nur nötig, wenn mehrere Avrios-Fahrzeuge eingerichtet sind."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Avrios",
+        "description": "Sign in to app.avrios.com/driver-dashboard in a private browser window, open the developer tools (F12) → Application → Cookies and copy the value of the `app.rt` cookie. Then close the window without signing out (signing out invalidates the token).",
+        "data": {
+          "refresh_token": "Refresh token (cookie app.rt)",
+          "vehicle_driver_mapping_uuid": "Vehicle ID (optional)"
+        },
+        "data_description": {
+          "refresh_token": "The value of the `app.rt` cookie. `app.rt=…` is accepted too.",
+          "vehicle_driver_mapping_uuid": "Only needed if the vehicle is not found automatically: the address of the mileage report page (…/driver-dashboard/mileages/<ID>) or just the ID."
+        }
+      },
+      "vehicle": {
+        "title": "Choose vehicle",
+        "data": {
+          "vehicle": "Vehicle"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect Avrios",
+        "description": "The stored token for {vehicle} has expired. Copy a fresh value of the `app.rt` cookie as during setup.",
+        "data": {
+          "refresh_token": "Refresh token (cookie app.rt)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Avrios rejected the token. Copy a fresh value of `app.rt`.",
+      "blocked": "Avrios' protection against automated access blocked the request. This integration cannot reach Avrios from here.",
+      "cannot_connect": "Avrios is unreachable or answered unexpectedly. See the log for details.",
+      "no_vehicle": "No assigned vehicle found. Please enter the vehicle ID.",
+      "invalid_uuid": "No valid vehicle ID found in this value.",
+      "unknown": "Unexpected error, see the log for details."
+    },
+    "abort": {
+      "already_configured": "This vehicle is already configured.",
+      "reauth_successful": "Avrios is connected again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Automatic report after charging",
+        "description": "When the trigger changes from on to off (for example the car is unplugged from the wallbox), the odometer is reported to Avrios.",
+        "data": {
+          "odometer_entity": "Odometer sensor",
+          "trigger_entity": "Trigger \"charging finished\"",
+          "refresh_button": "Button to refresh the vehicle data (optional)",
+          "wait_minutes": "Max. wait for an up-to-date odometer",
+          "min_connected_minutes": "Minimum on-time before reporting"
+        },
+        "data_description": {
+          "odometer_entity": "For example the odometer sensor of the Tesla integration.",
+          "trigger_entity": "A binary sensor that is on while charging or plugged in, e.g. evcc \"connected\". Leave empty to report manually only.",
+          "refresh_button": "Pressed when charging ends so the vehicle delivers a fresh odometer (e.g. \"Force data update\").",
+          "wait_minutes": "How long to wait for a value updated after charging ended; afterwards the last valid value is reported.",
+          "min_connected_minutes": "Shorter on-periods (loose contact, briefly plugged in) do not trigger a report."
+        }
+      }
+    },
+    "error": {
+      "odometer_required": "An odometer sensor is required for automatic reports."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reported_mileage": {
+        "name": "Reported mileage",
+        "state_attributes": {
+          "usage_type": { "name": "Type" },
+          "vehicle": { "name": "Vehicle" }
+        }
+      },
+      "reported_date": {
+        "name": "Reported at"
+      },
+      "last_attempt": {
+        "name": "Last report attempt",
+        "state": {
+          "reported": "Reported",
+          "unchanged": "Unchanged, not reported",
+          "lower_than_reported": "Lower than reported, rejected"
+        }
+      }
+    },
+    "button": {
+      "report_now": {
+        "name": "Report mileage now"
+      }
+    }
+  },
+  "exceptions": {
+    "mileage_too_low": {
+      "message": "{value} km is not a plausible mileage."
+    },
+    "mileage_lower": {
+      "message": "{value} km is lower than the {previous} km already reported to Avrios."
+    },
+    "auth_failed": {
+      "message": "The Avrios token has expired. Please reconnect the integration."
+    },
+    "blocked": {
+      "message": "Avrios' protection against automated access blocked the request."
+    },
+    "report_failed": {
+      "message": "Avrios did not accept the report: {error}"
+    },
+    "select_entry": {
+      "message": "Please specify which Avrios vehicle to report for."
+    },
+    "no_odometer_entity": {
+      "message": "No mileage given and no odometer sensor selected in the options."
+    },
+    "odometer_unavailable": {
+      "message": "{entity_id} does not provide a valid odometer right now."
+    }
+  },
+  "services": {
+    "report_mileage": {
+      "name": "Report mileage",
+      "description": "Reports a mileage to Avrios. Without a value the odometer sensor from the options is used.",
+      "fields": {
+        "mileage": {
+          "name": "Mileage",
+          "description": "Mileage in km. Leave empty to use the sensor from the options."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Time of the reading. Default: now."
+        },
+        "config_entry_id": {
+          "name": "Vehicle",
+          "description": "Only needed if several Avrios vehicles are configured."
+        }
+      }
+    }
+  }
+}

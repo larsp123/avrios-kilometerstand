@@ -1,0 +1,128 @@
+# Wöchentliche Abfrage per Push (Montag 13:00) mit Bestätigung vor dem Melden.
+# In Home Assistant: Automation neu → ⋮ → In YAML bearbeiten → einfügen.
+# Anpassen: Variablen oben (Sensoren/Button des Fahrzeugs, Avrios-Sensoren) und notify.mobile_app_<handy>.
+alias: Benachrichtigung - Avrios Kilometerstand melden (Montag)
+description: 'Jeden Montag 13:00: frischt die Tesla-Daten auf und schickt eine Push-Nachricht mit Avrios-Fahrzeug, zuletzt
+  gemeldetem Stand (inkl. Datum) und aktuellem Kilometerstand. Gemeldet wird nur nach Bestätigung, und zwar genau der angezeigte
+  Wert, an das angezeigte Avrios-Fahrzeug. Bei Fahrzeugwechsel die Variablen (odometer, refresh_button, data_update, avrios_km,
+  avrios_date) anpassen.'
+mode: single
+triggers:
+- trigger: time
+  at: '13:00:00'
+conditions:
+- condition: time
+  weekday:
+  - mon
+variables:
+  odometer: sensor.jarvis_odometer
+  refresh_button: button.jarvis_force_data_update
+  data_update: sensor.jarvis_data_last_update_time
+  avrios_km: sensor.home_assistant_avrios_tesla_model_y_gemeldeter_kilometerstand
+  avrios_date: sensor.home_assistant_avrios_tesla_model_y_gemeldet_am
+  notify_tag: avrios_kilometerstand
+  max_plausible_km: 5000
+  start_ts: '{{ now().timestamp() }}'
+actions:
+- variables:
+    action_report: '{{ ''AVRIOS_MELDEN_'' ~ context.id }}'
+    action_skip: '{{ ''AVRIOS_NICHT_'' ~ context.id }}'
+  note: Eindeutige Antwort-IDs pro Lauf (context ist erst in den Aktionen verfuegbar).
+- action: button.press
+  target:
+    entity_id: '{{ refresh_button }}'
+  continue_on_error: true
+  note: Tesla-Integration liefert sonst oft veraltete oder gar keine Werte.
+- wait_template: '{% set t = states(data_update) | as_datetime(none) %}{{ t is not none and as_timestamp(t) >= (start_ts |
+    float(0)) - 30 }}'
+  timeout: 00:03:00
+  continue_on_timeout: true
+  note: Wartet, bis die Tesla-Daten nach dem Button neu geladen wurden (max. 3 min).
+- action: homeassistant.update_entity
+  target:
+    entity_id: '{{ avrios_km }}'
+  continue_on_error: true
+  note: Aktuellen Stand bei Avrios abfragen.
+- variables:
+    current_km: '{{ states(odometer) | float(none) }}'
+    reported_km: '{{ states(avrios_km) | float(none) }}'
+    fresh: '{{ wait.completed }}'
+    data_time_txt: '{% set t = states(data_update) | as_datetime(none) %}{{ (t | as_local).strftime(''%d.%m. %H:%M'') if t
+      else ''unbekannt'' }}'
+    reported_date_txt: '{% set d = states(avrios_date) | as_datetime(none) %}{{ (d | as_local).strftime(''%d.%m.%Y'') if d
+      else ''unbekannt'' }}'
+    source_txt: '{{ state_attr(odometer, ''friendly_name'') }}'
+    vehicle_txt: '{{ config_entry_attr(config_entry_id(avrios_km), ''title'') }} · {{ state_attr(avrios_km, ''vehicle'') }}'
+- variables:
+    current_int: '{{ current_km | round(0) | int if current_km is number else none }}'
+    reported_int: '{{ reported_km | round(0) | int if reported_km is number else none }}'
+- variables:
+    current_txt: '{{ ''{:,}''.format(current_int).replace('','', ''.'') ~ '' km'' if current_int is number else ''nicht verfügbar''
+      }}'
+    reported_txt: '{{ ''{:,}''.format(reported_int).replace('','', ''.'') ~ '' km'' if reported_int is number else ''noch
+      nichts'' }}'
+    diff_km: '{{ current_int - reported_int if current_int is number and reported_int is number else none }}'
+- variables:
+    status: '{% if current_int is not number %}no_value{% elif reported_int is not number %}first{% elif diff_km < 0 %}lower{%
+      elif diff_km == 0 %}unchanged{% elif diff_km > max_plausible_km %}implausible{% else %}ok{% endif %}'
+- variables:
+    message_txt: |-
+      Fahrzeug (Avrios): {{ vehicle_txt }}
+      Quelle: {{ source_txt }}
+      Zuletzt gemeldet: {{ reported_txt }} am {{ reported_date_txt }}
+      Aktuell: {{ current_txt }} (Stand {{ data_time_txt }}{{ '' if fresh else ', nicht neu geladen' }})
+      {% if status == 'ok' %}Seit der letzten Meldung: +{{ '{:,}'.format(diff_km).replace(',', '.') }} km{% elif status == 'first' %}Für dieses Fahrzeug ist bei Avrios noch kein Stand hinterlegt.{% elif status == 'unchanged' %}Keine neuen Kilometer, nichts zu melden.{% elif status == 'lower' %}⚠️ Aktueller Wert ist niedriger als gemeldet. Fahrzeugzuordnung prüfen! Nichts gemeldet.{% elif status == 'implausible' %}⚠️ +{{ '{:,}'.format(diff_km).replace(',', '.') }} km seit der letzten Meldung, ungewöhnlich viel. Fahrzeugzuordnung prüfen! Nichts gemeldet.{% else %}⚠️ Der Tesla liefert keinen Kilometerstand. Nichts gemeldet.{% endif %}
+- if:
+  - condition: template
+    value_template: '{{ status in [''ok'', ''first''] }}'
+  then:
+  - action: notify.mobile_app_lars_handy
+    data:
+      title: 'Avrios: Kilometerstand melden?'
+      message: '{{ message_txt }}'
+      data:
+        tag: '{{ notify_tag }}'
+        actions:
+        - action: '{{ action_report }}'
+          title: Melden ({{ current_txt }})
+        - action: '{{ action_skip }}'
+          title: Nicht melden
+  else:
+  - action: notify.mobile_app_lars_handy
+    data:
+      title: 'Avrios: Kilometerstand'
+      message: '{{ message_txt }}'
+      data:
+        tag: '{{ notify_tag }}'
+  - stop: Nichts zu melden oder Werte nicht plausibel
+- wait_for_trigger:
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: '{{ action_report }}'
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: '{{ action_skip }}'
+  timeout: '12:00:00'
+  continue_on_timeout: false
+  note: Antwort auf die Push-Nachricht, höchstens 12 Stunden.
+- if:
+  - condition: template
+    value_template: '{{ wait.trigger.event.data.action == action_report }}'
+  then:
+  - action: avrios.report_mileage
+    data:
+      mileage: '{{ current_int }}'
+      config_entry_id: '{{ config_entry_id(avrios_km) }}'
+    response_variable: report
+    continue_on_error: true
+    note: Meldet genau den angezeigten Wert an das angezeigte Avrios-Fahrzeug.
+  - action: notify.mobile_app_lars_handy
+    data:
+      title: Avrios
+      message: '{% if report is defined and report.reported %}✅ {{ current_txt }} an Avrios gemeldet ({{ vehicle_txt }}).{%
+        elif report is defined %}ℹ️ Nicht gemeldet: {{ report.reason }}{% else %}❌ Meldung an Avrios fehlgeschlagen, Details
+        in Home Assistant.{% endif %}'
+      data:
+        tag: '{{ notify_tag }}'
