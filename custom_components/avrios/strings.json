@@ -25,6 +25,13 @@
         "data": {
           "refresh_token": "Refresh token (cookie app.rt)"
         }
+      },
+      "reconfigure": {
+        "title": "Change Avrios token",
+        "description": "Enter a new value of the `app.rt` cookie for {vehicle}, for example after signing out of Avrios by mistake. Get it as during setup. The vehicle stays the same; for a different vehicle add the integration again.",
+        "data": {
+          "refresh_token": "Refresh token (cookie app.rt)"
+        }
       }
     },
     "error": {
@@ -37,7 +44,8 @@
     },
     "abort": {
       "already_configured": "This vehicle is already configured.",
-      "reauth_successful": "Avrios is connected again."
+      "reauth_successful": "Avrios is connected again.",
+      "reconfigure_successful": "The new token has been saved."
     }
   },
   "options": {
@@ -129,6 +137,9 @@
     },
     "refresh_failed": {
       "message": "The current mileage could not be fetched from Avrios, so nothing was reported. See the log for details."
+    },
+    "update_failed": {
+      "message": "Avrios could not be reached: {error}"
     }
   },
   "services": {

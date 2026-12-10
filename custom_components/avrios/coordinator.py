@@ -92,13 +92,19 @@ class AvriosCoordinator(DataUpdateCoordinator[AvriosUsage]):
         try:
             return await self.client.async_get_last_usage(self.mapping_uuid)
         except AvriosAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="auth_failed"
+            ) from err
         except AvriosBlockedError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="blocked"
             ) from err
         except AvriosError as err:
-            raise UpdateFailed(str(err)) from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
     async def async_report(
         self,

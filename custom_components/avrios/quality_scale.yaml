@@ -1,0 +1,93 @@
+# Stand der Regeln der Integration Quality Scale von Home Assistant.
+# Custom-Integrationen werden von HA nicht eingestuft; die Datei dokumentiert,
+# welche Regeln umgesetzt sind und warum einzelne nicht zutreffen.
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: done
+    comment: Alle 6 Stunden; zusätzlich direkt vor jeder Meldung.
+  brands:
+    status: exempt
+    comment: Inoffizielle Integration, das Logo von Avrios/Shiftmove wird nicht verwendet.
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: done
+    comment: Keine Abhängigkeiten außer Home Assistant; der API-Client liegt in api.py.
+  docs-actions: done
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  entity-event-setup:
+    status: exempt
+    comment: Entitäten abonnieren keine Ereignisse; der Auslöser wird in autoreport.py überwacht und beim Entladen abgemeldet.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: Über den DataUpdateCoordinator.
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics:
+    status: done
+    comment: Token, Kennzeichen und Fahrzeugname geschwärzt; von der API-Antwort nur Feldnamen und Typen.
+  discovery:
+    status: exempt
+    comment: Cloud-Dienst mit Konto, es gibt nichts im Netz zu entdecken.
+  discovery-update-info:
+    status: exempt
+    comment: Keine Discovery.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Ein Eintrag entspricht genau einem Fahrzeug (unique_id); ein weiteres Fahrzeug ist ein neuer Eintrag.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: done
+    comment: Alle Entitäten werden im Alltag genutzt; der Meldeversuch ist als Diagnose eingeordnet.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: done
+    comment: Tauscht den Token; das Fahrzeug bleibt, weil es die unique_id des Eintrags ist.
+  repair-issues:
+    status: exempt
+    comment: Der einzige vom Nutzer behebbare Fehler ist ein abgelaufener Token, dafür gibt es den Reauth-Flow. Eine Sperre durch den Bot-Schutz kann der Nutzer nicht beheben.
+  stale-devices:
+    status: exempt
+    comment: Ein Gerät pro Eintrag; es wird mit dem Eintrag entfernt.
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: done
+    comment: Eigene Session über async_create_clientsession ohne Cookie-Speicher, damit die Avrios-Cookies nicht in der gemeinsamen Session landen.
+  strict-typing:
+    status: done
+    comment: mypy --strict ohne Befund; für eine Prüfung in HA selbst fehlt nur der Eintrag in .strict-typing.

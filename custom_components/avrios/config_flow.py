@@ -221,9 +221,28 @@ class AvriosConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for a new refresh token."""
+        """Ask for a new refresh token after it expired."""
+        return await self._async_replace_token(
+            "reauth_confirm", self._get_reauth_entry(), user_input
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the token without removing the integration.
+
+        The vehicle stays the same: it is the unique id of the entry and the
+        entities hang off it. A different vehicle is a new entry.
+        """
+        return await self._async_replace_token(
+            "reconfigure", self._get_reconfigure_entry(), user_input
+        )
+
+    async def _async_replace_token(
+        self, step_id: str, entry: ConfigEntry, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Validate a new token against the entry's vehicle and store it."""
         errors: dict[str, str] = {}
-        entry = self._get_reauth_entry()
         if user_input is not None:
             try:
                 token, _ = await validate_token(
@@ -240,7 +259,7 @@ class AvriosConfigFlow(ConfigFlow, domain=DOMAIN):
                     entry, data_updates={CONF_REFRESH_TOKEN: token}
                 )
         return self.async_show_form(
-            step_id="reauth_confirm",
+            step_id=step_id,
             data_schema=vol.Schema({vol.Required(CONF_REFRESH_TOKEN): TOKEN_SELECTOR}),
             description_placeholders={"vehicle": entry.title},
             errors=errors,

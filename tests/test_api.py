@@ -13,6 +13,7 @@ from custom_components.avrios.api import (
     AvriosBlockedError,
     AvriosClient,
     format_api_date,
+    jwt_claims,
     parse_api_date,
     parse_usage,
     parse_vehicles,
@@ -260,3 +261,22 @@ async def test_expiry_from_jwt_and_empty_answers(
     usage = await client.async_report_usage(MAPPING, 200, when)
     assert usage.value == 200
     assert usage.date == when
+
+
+def test_parsers_are_defensive() -> None:
+    """Unexpected shapes never raise, they just yield nothing."""
+    assert jwt_claims(None) == {}
+    assert jwt_claims("no-jwt") == {}
+    assert jwt_claims("a.!!!notbase64!!!.c") == {}
+    assert jwt_claims("a.MTIz.c") == {}  # payload "123": valid JSON, no object
+    # broken time: the date part is still used
+    assert parse_api_date("2026-11-29T25:99") == datetime(2026, 11, 29, tzinfo=UTC)
+    assert parse_api_date(["list"]) is None
+    assert parse_api_date(1764374400) == datetime(2025, 11, 29, tzinfo=UTC)
+    assert parse_api_date("2026-11-29T10:00:00") == datetime(
+        2026, 11, 29, 10, tzinfo=UTC
+    )
+    assert format_api_date(datetime(2026, 1, 2, 3, 4, 5)) == "2026-01-02T03:04:05.000Z"
+    assert parse_vehicles({"unexpected": True}) == []
+    assert parse_vehicles(["not a dict"]) == []
+    assert parse_usage({"usageValue": "abc"}).value is None

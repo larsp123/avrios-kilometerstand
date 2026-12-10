@@ -25,6 +25,13 @@
         "data": {
           "refresh_token": "Refresh-Token (Cookie app.rt)"
         }
+      },
+      "reconfigure": {
+        "title": "Avrios-Token ändern",
+        "description": "Gib einen neuen Wert des Cookies `app.rt` für {vehicle} ein, z. B. wenn du dich versehentlich bei Avrios abgemeldet hast. Hol ihn wie bei der Einrichtung. Das Fahrzeug bleibt dasselbe; für ein anderes Fahrzeug die Integration neu hinzufügen.",
+        "data": {
+          "refresh_token": "Refresh-Token (Cookie app.rt)"
+        }
       }
     },
     "error": {
@@ -37,7 +44,8 @@
     },
     "abort": {
       "already_configured": "Dieses Fahrzeug ist bereits eingerichtet.",
-      "reauth_successful": "Avrios ist wieder verbunden."
+      "reauth_successful": "Avrios ist wieder verbunden.",
+      "reconfigure_successful": "Der neue Token wurde gespeichert."
     }
   },
   "options": {
@@ -129,6 +137,9 @@
     },
     "refresh_failed": {
       "message": "Der aktuelle Stand konnte nicht von Avrios abgerufen werden, deshalb wurde nichts gemeldet. Details stehen im Log."
+    },
+    "update_failed": {
+      "message": "Avrios war nicht erreichbar: {error}"
     }
   },
   "services": {

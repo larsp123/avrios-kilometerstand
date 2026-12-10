@@ -1,0 +1,31 @@
+{
+  "entity": {
+    "sensor": {
+      "reported_mileage": {
+        "default": "mdi:counter"
+      },
+      "reported_date": {
+        "default": "mdi:calendar-check"
+      },
+      "last_attempt": {
+        "default": "mdi:send-clock",
+        "state": {
+          "reported": "mdi:send-check",
+          "unchanged": "mdi:equal",
+          "lower_than_reported": "mdi:alert-circle",
+          "implausible": "mdi:alert"
+        }
+      }
+    },
+    "button": {
+      "report_now": {
+        "default": "mdi:upload"
+      }
+    }
+  },
+  "services": {
+    "report_mileage": {
+      "service": "mdi:upload"
+    }
+  }
+}

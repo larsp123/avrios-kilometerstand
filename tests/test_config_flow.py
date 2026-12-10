@@ -272,3 +272,33 @@ async def test_options_max_increase(hass: HomeAssistant) -> None:
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_MAX_INCREASE] == 3000
+
+
+async def test_reconfigure(hass: HomeAssistant) -> None:
+    """The token can be replaced without removing the entry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MAPPING,
+        title="Tesla",
+        data={CONF_REFRESH_TOKEN: "old", CONF_MAPPING_UUID: MAPPING},
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+
+    with patch(VALIDATE, AsyncMock(side_effect=AvriosBlockedError)):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "x"}
+        )
+    assert result["errors"] == {"base": "blocked"}
+
+    mock = AsyncMock(return_value=("new-rotated", []))
+    with patch(VALIDATE, mock), patch(SETUP, return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "app.rt=new"}
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_REFRESH_TOKEN] == "new-rotated"
+    # validated against the vehicle of this entry, with the cleaned token
+    assert mock.call_args.args[1:] == ("new", MAPPING)
