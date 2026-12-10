@@ -43,7 +43,7 @@ _LOGGER = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 TOKEN_MARGIN_SECONDS = 60
-USER_AGENT = "HomeAssistant-Avrios/0.1 (+https://www.home-assistant.io)"
+USER_AGENT = "HomeAssistant-Avrios/0.2 (+https://www.home-assistant.io)"
 
 
 class AvriosError(Exception):

@@ -15,7 +15,12 @@ Home-Assistant-Integration, die den Kilometerstand des Dienstwagens an die Avrio
    2. Sie wartet bis zu 10 Minuten auf einen frischen Kilometerstand.
    3. Sie meldet den Wert an Avrios.
 
-In beiden Fällen gilt: Ein Wert, der gleich oder niedriger als der bereits gemeldete ist, wird nicht gesendet.
+In allen Fällen (Automation, automatische Meldung, Button, Aktion) prüft die Integration selbst vor dem Senden:
+
+- Ein Wert, der gleich oder niedriger als der bereits gemeldete ist, wird nicht gesendet.
+- Ein Wert, der mehr als den **max. Zuwachs** (Standard 5.000 km, einstellbar in den Optionen, 0 = aus) über dem gemeldeten liegt, wird abgelehnt. Ein falscher, zu hoher Stand bei Avrios würde sonst alle korrekten Werte danach blockieren.
+- Kann der aktuelle Stand bei Avrios vorher nicht abgefragt werden, wird nichts gesendet.
+- Laufen mehrere Meldungen gleichzeitig, wird der Wert trotzdem nur einmal gesendet.
 
 ## Was die Integration mitbringt
 
@@ -23,7 +28,7 @@ In beiden Fällen gilt: Ein Wert, der gleich oder niedriger als der bereits geme
 |---|---|
 | Sensor `Gemeldeter Kilometerstand` | aktueller Stand bei Avrios, alle 6 Stunden abgefragt; Attribut `vehicle` = Kennzeichen bei Avrios |
 | Sensor `Gemeldet am` | Zeitpunkt der letzten Meldung bei Avrios |
-| Sensor `Letzter Meldeversuch` | Diagnose: gemeldet / unverändert / niedriger als gemeldet |
+| Sensor `Letzter Meldeversuch` | Diagnose: gemeldet / unverändert / niedriger als gemeldet / unplausibel hoch |
 | Button `Kilometerstand jetzt melden` | meldet den Wert des Kilometerstand-Sensors aus den Optionen |
 | Aktion `avrios.report_mileage` | `mileage` (optional, sonst Sensor aus den Optionen), `date`, `config_entry_id`; Antwort enthält `reported`, `mileage`, `previous`, `reason` |
 | Ereignis `avrios_mileage_reported` | nach jeder erfolgreichen Meldung |
@@ -54,6 +59,9 @@ Die Integration erneuert den Token selbst und speichert den neuen. Wird er trotz
 | Auslöser „Laden beendet“ | leer, weil wöchentlich per Push gemeldet wird; für die automatische Meldung `binary_sensor.evcc_carport_connected` |
 | Button zum Aktualisieren | `button.jarvis_force_data_update` |
 | Max. Wartezeit / Mindestdauer „an“ | 10 min / 5 min |
+| Max. Zuwachs seit der letzten Meldung | 5.000 km |
+
+Als Kilometerstand-Sensor lassen sich nur Sensoren mit der Geräteklasse „Entfernung“ auswählen.
 
 ## Fahrzeugwechsel
 

@@ -33,12 +33,16 @@ CONF_TRIGGER_ENTITY: Final = "trigger_entity"
 CONF_REFRESH_BUTTON: Final = "refresh_button"
 CONF_WAIT_MINUTES: Final = "wait_minutes"
 CONF_MIN_CONNECTED_MINUTES: Final = "min_connected_minutes"
+CONF_MAX_INCREASE: Final = "max_increase"
 
 DEFAULT_WAIT_MINUTES: Final = 10
 DEFAULT_MIN_CONNECTED_MINUTES: Final = 5
+# Largest plausible increase since the last report, 0 disables the check
+DEFAULT_MAX_INCREASE: Final = 5000
 
 # The web form refuses values below 15 for distance based usage
 MIN_MILEAGE: Final = 15
+MAX_MILEAGE: Final = 2_000_000
 
 UPDATE_INTERVAL: Final = timedelta(hours=6)
 

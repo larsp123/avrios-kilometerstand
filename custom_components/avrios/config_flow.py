@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     EntitySelector,
@@ -38,6 +39,7 @@ from .api import (
 )
 from .const import (
     CONF_MAPPING_UUID,
+    CONF_MAX_INCREASE,
     CONF_MIN_CONNECTED_MINUTES,
     CONF_ODOMETER_ENTITY,
     CONF_REFRESH_BUTTON,
@@ -45,6 +47,7 @@ from .const import (
     CONF_TRIGGER_ENTITY,
     CONF_VEHICLE_NAME,
     CONF_WAIT_MINUTES,
+    DEFAULT_MAX_INCREASE,
     DEFAULT_MIN_CONNECTED_MINUTES,
     DEFAULT_WAIT_MINUTES,
     DOMAIN,
@@ -263,7 +266,9 @@ class AvriosOptionsFlow(OptionsFlowWithReload):
         schema = vol.Schema(
             {
                 vol.Optional(CONF_ODOMETER_ENTITY): EntitySelector(
-                    EntitySelectorConfig(domain="sensor")
+                    EntitySelectorConfig(
+                        domain="sensor", device_class=SensorDeviceClass.DISTANCE
+                    )
                 ),
                 vol.Optional(CONF_TRIGGER_ENTITY): EntitySelector(
                     EntitySelectorConfig(domain="binary_sensor")
@@ -290,6 +295,17 @@ class AvriosOptionsFlow(OptionsFlowWithReload):
                         max=120,
                         step=1,
                         unit_of_measurement="min",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_MAX_INCREASE, default=DEFAULT_MAX_INCREASE
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=100_000,
+                        step=100,
+                        unit_of_measurement="km",
                         mode=NumberSelectorMode.BOX,
                     )
                 ),

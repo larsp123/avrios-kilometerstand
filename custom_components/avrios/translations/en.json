@@ -50,14 +50,16 @@
           "trigger_entity": "Trigger \"charging finished\"",
           "refresh_button": "Button to refresh the vehicle data (optional)",
           "wait_minutes": "Max. wait for an up-to-date odometer",
-          "min_connected_minutes": "Minimum on-time before reporting"
+          "min_connected_minutes": "Minimum on-time before reporting",
+          "max_increase": "Max. increase since the last report"
         },
         "data_description": {
           "odometer_entity": "For example the odometer sensor of the Tesla integration.",
           "trigger_entity": "A binary sensor that is on while charging or plugged in, e.g. evcc \"connected\". Leave empty to report manually only.",
           "refresh_button": "Pressed when charging ends so the vehicle delivers a fresh odometer (e.g. \"Force data update\").",
           "wait_minutes": "How long to wait for a value updated after charging ended; afterwards the last valid value is reported.",
-          "min_connected_minutes": "Shorter on-periods (loose contact, briefly plugged in) do not trigger a report."
+          "min_connected_minutes": "Shorter on-periods (loose contact, briefly plugged in) do not trigger a report.",
+          "max_increase": "Higher values are not sent, because a wrong too-high value at Avrios would block all correct ones afterwards. 0 disables the check."
         }
       }
     },
@@ -70,8 +72,12 @@
       "reported_mileage": {
         "name": "Reported mileage",
         "state_attributes": {
-          "usage_type": { "name": "Type" },
-          "vehicle": { "name": "Vehicle" }
+          "usage_type": {
+            "name": "Type"
+          },
+          "vehicle": {
+            "name": "Vehicle"
+          }
         }
       },
       "reported_date": {
@@ -82,7 +88,8 @@
         "state": {
           "reported": "Reported",
           "unchanged": "Unchanged, not reported",
-          "lower_than_reported": "Lower than reported, rejected"
+          "lower_than_reported": "Lower than reported, rejected",
+          "implausible": "Implausibly high, rejected"
         }
       }
     },
@@ -116,6 +123,12 @@
     },
     "odometer_unavailable": {
       "message": "{entity_id} does not provide a valid odometer right now."
+    },
+    "mileage_implausible": {
+      "message": "{value} km is more than {max_increase} km above the {previous} km already reported to Avrios. Check the odometer sensor and the vehicle; the limit can be changed in the options."
+    },
+    "refresh_failed": {
+      "message": "The current mileage could not be fetched from Avrios, so nothing was reported. See the log for details."
     }
   },
   "services": {

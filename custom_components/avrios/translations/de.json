@@ -50,14 +50,16 @@
           "trigger_entity": "Auslöser „Laden beendet“",
           "refresh_button": "Button zum Aktualisieren der Fahrzeugdaten (optional)",
           "wait_minutes": "Max. Wartezeit auf aktuellen Kilometerstand",
-          "min_connected_minutes": "Mindestdauer „an“ vor dem Melden"
+          "min_connected_minutes": "Mindestdauer „an“ vor dem Melden",
+          "max_increase": "Max. Zuwachs seit der letzten Meldung"
         },
         "data_description": {
           "odometer_entity": "Zum Beispiel der Odometer-Sensor der Tesla-Integration.",
           "trigger_entity": "Ein Binärsensor, der während des Ladens bzw. Einsteckens „an“ ist, z. B. evcc „verbunden“. Leer lassen, um nur manuell zu melden.",
           "refresh_button": "Wird beim Ladeende gedrückt, damit das Fahrzeug einen frischen Kilometerstand liefert (z. B. „Force data update“).",
           "wait_minutes": "So lange wird auf einen nach dem Ladeende aktualisierten Wert gewartet, danach wird der letzte gültige Wert gemeldet.",
-          "min_connected_minutes": "Kürzere Zustände (Wackelkontakt, kurz eingesteckt) lösen keine Meldung aus."
+          "min_connected_minutes": "Kürzere Zustände (Wackelkontakt, kurz eingesteckt) lösen keine Meldung aus.",
+          "max_increase": "Höhere Werte werden nicht gesendet, denn ein falscher, zu hoher Stand bei Avrios würde danach alle korrekten Werte blockieren. 0 schaltet die Prüfung ab."
         }
       }
     },
@@ -70,8 +72,12 @@
       "reported_mileage": {
         "name": "Gemeldeter Kilometerstand",
         "state_attributes": {
-          "usage_type": { "name": "Art" },
-          "vehicle": { "name": "Fahrzeug" }
+          "usage_type": {
+            "name": "Art"
+          },
+          "vehicle": {
+            "name": "Fahrzeug"
+          }
         }
       },
       "reported_date": {
@@ -82,7 +88,8 @@
         "state": {
           "reported": "Gemeldet",
           "unchanged": "Unverändert, nicht gemeldet",
-          "lower_than_reported": "Niedriger als gemeldet, abgelehnt"
+          "lower_than_reported": "Niedriger als gemeldet, abgelehnt",
+          "implausible": "Unplausibel hoch, abgelehnt"
         }
       }
     },
@@ -116,6 +123,12 @@
     },
     "odometer_unavailable": {
       "message": "{entity_id} liefert gerade keinen gültigen Kilometerstand."
+    },
+    "mileage_implausible": {
+      "message": "{value} km liegen mehr als {max_increase} km über dem bei Avrios gemeldeten Stand von {previous} km. Bitte Kilometerstand-Sensor und Fahrzeug prüfen; die Grenze lässt sich in den Optionen ändern."
+    },
+    "refresh_failed": {
+      "message": "Der aktuelle Stand konnte nicht von Avrios abgerufen werden, deshalb wurde nichts gemeldet. Details stehen im Log."
     }
   },
   "services": {

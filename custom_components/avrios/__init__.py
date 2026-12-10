@@ -31,6 +31,7 @@ from .const import (
     CONF_REFRESH_TOKEN,
     CONF_TRIGGER_ENTITY,
     DOMAIN,
+    MAX_MILEAGE,
     SERVICE_REPORT_MILEAGE,
 )
 from .coordinator import AvriosConfigEntry, AvriosCoordinator, AvriosRuntimeData
@@ -43,7 +44,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 SERVICE_SCHEMA = vol.Schema(
     {
-        vol.Optional(ATTR_MILEAGE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional(ATTR_MILEAGE): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=MAX_MILEAGE)
+        ),
         vol.Optional(ATTR_DATE): cv.datetime,
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
     }

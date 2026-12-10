@@ -2,9 +2,19 @@
 
 from unittest.mock import AsyncMock, patch
 
-from custom_components.avrios.api import AvriosAuthError, AvriosBlockedError, AvriosVehicle
+import pytest
+
+from custom_components.avrios.api import (
+    AvriosApiError,
+    AvriosAuthError,
+    AvriosBlockedError,
+    AvriosUsage,
+    AvriosVehicle,
+)
+from custom_components.avrios.config_flow import AvriosConfigFlow, validate_token
 from custom_components.avrios.const import (
     CONF_MAPPING_UUID,
+    CONF_MAX_INCREASE,
     CONF_MIN_CONNECTED_MINUTES,
     CONF_ODOMETER_ENTITY,
     CONF_REFRESH_TOKEN,
@@ -21,6 +31,7 @@ MAPPING = "0b5c2f6e-1d2a-4f7b-9a1e-3c4d5e6f7a8b"
 MAPPING_2 = "1b5c2f6e-1d2a-4f7b-9a1e-3c4d5e6f7a8b"
 VALIDATE = "custom_components.avrios.config_flow.validate_token"
 SETUP = "custom_components.avrios.async_setup_entry"
+CLIENT = "custom_components.avrios.config_flow.AvriosClient"
 
 
 async def test_single_vehicle(hass: HomeAssistant) -> None:
@@ -155,3 +166,109 @@ async def test_options(hass: HomeAssistant) -> None:
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ODOMETER_ENTITY] == "sensor.jarvis_odometer"
+
+
+async def test_no_vehicle_and_unknown_error(hass: HomeAssistant) -> None:
+    """No assigned vehicle and unexpected errors are reported in the form."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch(VALIDATE, AsyncMock(return_value=("tok", []))):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "tok"}
+        )
+    assert result["errors"] == {"base": "no_vehicle"}
+
+    with patch(VALIDATE, AsyncMock(side_effect=AvriosApiError("boom"))):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "tok"}
+        )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    with patch(VALIDATE, AsyncMock(side_effect=RuntimeError)):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "tok"}
+        )
+    assert result["errors"] == {"base": "unknown"}
+
+
+async def test_already_configured(hass: HomeAssistant) -> None:
+    """The same vehicle cannot be added twice."""
+    MockConfigEntry(domain=DOMAIN, unique_id=MAPPING, data={}).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch(VALIDATE, AsyncMock(return_value=("tok", [AvriosVehicle(MAPPING, "T")]))):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "tok"}
+        )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_validate_token(hass: HomeAssistant) -> None:
+    """validate_token refreshes, lists vehicles and always closes its session."""
+    flow = AvriosConfigFlow()
+    flow.hass = hass
+    with patch(CLIENT, autospec=True) as cls:
+        client = cls.return_value
+        client.refresh_token = "rotated"
+        client.async_get_vehicles = AsyncMock(
+            return_value=[AvriosVehicle(MAPPING, "Tesla")]
+        )
+        token, vehicles = await validate_token(flow, "tok", None)
+        assert token == "rotated"
+        assert vehicles[0].mapping_uuid == MAPPING
+        client.async_refresh.assert_awaited_once()
+
+        # with a manual id the vehicle is read from its last usage
+        client.async_get_last_usage = AsyncMock(
+            return_value=AvriosUsage(value=1, date=None, vehicle_name="GC-X 1")
+        )
+        _, vehicles = await validate_token(flow, "tok", MAPPING_2)
+        assert vehicles == [AvriosVehicle(MAPPING_2, "GC-X 1")]
+
+        client.async_refresh.side_effect = AvriosAuthError
+        with pytest.raises(AvriosAuthError):
+            await validate_token(flow, "tok", None)
+
+
+async def test_reauth_error(hass: HomeAssistant) -> None:
+    """A rejected token keeps the reauth form open."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MAPPING,
+        title="Tesla",
+        data={CONF_REFRESH_TOKEN: "old", CONF_MAPPING_UUID: MAPPING},
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    with patch(VALIDATE, AsyncMock(side_effect=AvriosAuthError)):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "bad"}
+        )
+    assert result["errors"] == {"base": "invalid_auth"}
+    with patch(VALIDATE, AsyncMock(side_effect=RuntimeError)):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_REFRESH_TOKEN: "bad"}
+        )
+    assert result["errors"] == {"base": "unknown"}
+    assert entry.data[CONF_REFRESH_TOKEN] == "old"
+
+
+async def test_options_max_increase(hass: HomeAssistant) -> None:
+    """The plausibility limit is stored with the options."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MAPPING,
+        data={CONF_REFRESH_TOKEN: "tok", CONF_MAPPING_UUID: MAPPING},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch(SETUP, return_value=True):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_WAIT_MINUTES: 10, CONF_MIN_CONNECTED_MINUTES: 5, CONF_MAX_INCREASE: 3000},
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_MAX_INCREASE] == 3000

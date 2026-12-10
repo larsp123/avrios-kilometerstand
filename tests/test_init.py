@@ -1,14 +1,17 @@
 """Tests for setup, service, button and the automatic report."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
+import voluptuous as vol
 
-from custom_components.avrios.api import AvriosAuthError, AvriosUsage
+from custom_components.avrios.api import AvriosApiError, AvriosAuthError, AvriosUsage
 from custom_components.avrios.const import (
     CONF_MAPPING_UUID,
+    CONF_MAX_INCREASE,
     CONF_MIN_CONNECTED_MINUTES,
     CONF_ODOMETER_ENTITY,
     CONF_REFRESH_TOKEN,
@@ -20,7 +23,7 @@ from custom_components.avrios.const import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
 
 MAPPING = "0b5c2f6e-1d2a-4f7b-9a1e-3c4d5e6f7a8b"
@@ -223,3 +226,123 @@ async def test_auto_report_error_notifies(
         await hass.async_block_till_done(wait_background_tasks=True)
     notify.assert_called_once()
     assert "49000" in notify.call_args.args[1]
+
+
+async def test_implausible_increase_is_rejected(
+    hass: HomeAssistant, client: AsyncMock
+) -> None:
+    """A jump above the limit is not sent, whatever the source."""
+    await _setup(hass, {CONF_MAX_INCREASE: 5000})
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "report_mileage", {"mileage": 53001}, blocking=True
+        )
+    assert err.value.translation_key == "mileage_implausible"
+    client.async_report_usage.assert_not_awaited()
+    state = next(
+        s for s in hass.states.async_all("sensor") if s.entity_id.endswith("attempt")
+        or "meldeversuch" in s.entity_id
+    )
+    assert state.state == "implausible"
+
+    # exactly at the limit is fine
+    response = await hass.services.async_call(
+        DOMAIN, "report_mileage", {"mileage": 53000}, blocking=True, return_response=True
+    )
+    assert response["reported"] is True
+
+
+async def test_increase_check_can_be_disabled(
+    hass: HomeAssistant, client: AsyncMock
+) -> None:
+    """0 disables the plausibility limit."""
+    await _setup(hass, {CONF_MAX_INCREASE: 0})
+    response = await hass.services.async_call(
+        DOMAIN, "report_mileage", {"mileage": 90000}, blocking=True, return_response=True
+    )
+    assert response["reported"] is True
+
+
+async def test_default_limit_applies_to_auto_report(
+    hass: HomeAssistant, client: AsyncMock
+) -> None:
+    """Without an explicit option the default limit protects the auto report."""
+    hass.states.async_set(ODO, "60000", {"unit_of_measurement": "km"})
+    hass.states.async_set(TRIGGER, "on")
+    await _setup(
+        hass,
+        {
+            CONF_ODOMETER_ENTITY: ODO,
+            CONF_TRIGGER_ENTITY: TRIGGER,
+            CONF_WAIT_MINUTES: 0,
+            CONF_MIN_CONNECTED_MINUTES: 0,
+        },
+    )
+    with patch(
+        "custom_components.avrios.autoreport.persistent_notification.async_create"
+    ) as notify:
+        hass.states.async_set(TRIGGER, "off")
+        await hass.async_block_till_done(wait_background_tasks=True)
+    client.async_report_usage.assert_not_awaited()
+    notify.assert_called_once()
+
+
+async def test_failed_refresh_blocks_report(
+    hass: HomeAssistant, client: AsyncMock
+) -> None:
+    """Without the current value from Avrios nothing is sent."""
+    await _setup(hass)
+    client.async_get_last_usage.side_effect = AvriosApiError("down")
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN, "report_mileage", {"mileage": 48500}, blocking=True
+        )
+    assert err.value.translation_key == "refresh_failed"
+    client.async_report_usage.assert_not_awaited()
+
+
+async def test_parallel_reports_send_once(
+    hass: HomeAssistant, client: AsyncMock
+) -> None:
+    """Two reports at the same time do not send the value twice."""
+    known = {"value": 48000.0}
+
+    async def _last_usage(mapping):
+        await asyncio.sleep(0)
+        return AvriosUsage(value=known["value"], date=datetime(2026, 11, 1, tzinfo=UTC))
+
+    async def _report(mapping, value, when):
+        # keep the first report in flight while the second one starts
+        await asyncio.sleep(0.05)
+        known["value"] = float(value)
+        return AvriosUsage(value=float(value), date=when)
+
+    client.async_get_last_usage.side_effect = _last_usage
+    client.async_report_usage.side_effect = _report
+    await _setup(hass)
+
+    responses = await asyncio.gather(
+        *(
+            hass.services.async_call(
+                DOMAIN,
+                "report_mileage",
+                {"mileage": 48500},
+                blocking=True,
+                return_response=True,
+            )
+            for _ in range(2)
+        )
+    )
+    client.async_report_usage.assert_awaited_once()
+    assert sorted(r["reason"] or "" for r in responses) == ["", "unchanged"]
+
+
+async def test_service_rejects_absurd_values(
+    hass: HomeAssistant, client: AsyncMock
+) -> None:
+    """The action schema has an upper bound."""
+    await _setup(hass)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN, "report_mileage", {"mileage": 3_000_000}, blocking=True
+        )
