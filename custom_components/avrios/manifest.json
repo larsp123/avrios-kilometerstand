@@ -4,10 +4,10 @@
   "codeowners": ["@larsp123"],
   "config_flow": true,
   "dependencies": ["persistent_notification"],
-  "documentation": "https://github.com/larsp123/VC_Projekte/tree/main/avrios-kilometerstand",
+  "documentation": "https://github.com/larsp123/avrios-kilometerstand",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/larsp123/VC_Projekte/issues",
+  "issue_tracker": "https://github.com/larsp123/avrios-kilometerstand/issues",
   "requirements": [],
   "version": "0.2.0"
 }
