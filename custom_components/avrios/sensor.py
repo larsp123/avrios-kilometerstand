@@ -13,6 +13,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .coordinator import AvriosConfigEntry, AvriosCoordinator
 from .entity import AvriosEntity
 
+# The coordinator fetches the data centrally
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -75,7 +78,12 @@ class AvriosLastAttemptSensor(AvriosEntity, SensorEntity):
     """Outcome of the last report attempt made by Home Assistant."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["reported", "unchanged", "lower_than_reported"]
+    _attr_options = [  # noqa: RUF012
+        "reported",
+        "unchanged",
+        "lower_than_reported",
+        "implausible",
+    ]
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: AvriosCoordinator) -> None:

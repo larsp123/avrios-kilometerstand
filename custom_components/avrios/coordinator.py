@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -26,6 +27,8 @@ from .api import (
 )
 from .const import (
     CONF_MAPPING_UUID,
+    CONF_MAX_INCREASE,
+    DEFAULT_MAX_INCREASE,
     DOMAIN,
     EVENT_MILEAGE_REPORTED,
     MIN_MILEAGE,
@@ -83,18 +86,25 @@ class AvriosCoordinator(DataUpdateCoordinator[AvriosUsage]):
         self.mapping_uuid: str = entry.data[CONF_MAPPING_UUID]
         self.last_result: ReportResult | None = None
         self.last_attempt: datetime | None = None
+        self._report_lock = asyncio.Lock()
 
     async def _async_update_data(self) -> AvriosUsage:
         try:
             return await self.client.async_get_last_usage(self.mapping_uuid)
         except AvriosAuthError as err:
-            raise ConfigEntryAuthFailed(str(err)) from err
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN, translation_key="auth_failed"
+            ) from err
         except AvriosBlockedError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="blocked"
             ) from err
         except AvriosError as err:
-            raise UpdateFailed(str(err)) from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
     async def async_report(
         self,
@@ -103,17 +113,32 @@ class AvriosCoordinator(DataUpdateCoordinator[AvriosUsage]):
         *,
         source: str = "manual",
     ) -> ReportResult:
-        """Report a mileage unless it is not newer than the last known one."""
-        value = int(round(mileage))
+        """Report a mileage unless it is not newer than the last known one.
+
+        Button, action and the automatic report may run at the same time, so
+        reports are serialised: the second one then sees the first as
+        already reported instead of sending the value twice.
+        """
+        value = round(mileage)
         if value < MIN_MILEAGE:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="mileage_too_low",
                 translation_placeholders={"value": str(value)},
             )
+        async with self._report_lock:
+            return await self._async_report_locked(value, when, source)
 
-        # Make sure we compare against the latest value known to Avrios
+    async def _async_report_locked(
+        self, value: int, when: datetime | None, source: str
+    ) -> ReportResult:
+        # Make sure we compare against the latest value known to Avrios.
+        # async_refresh() does not raise; on failure self.data is stale.
         await self.async_refresh()
+        if not self.last_update_success:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="refresh_failed"
+            )
         previous = self.data.value if self.data else None
         self.last_attempt = dt_util.utcnow()
 
@@ -126,15 +151,33 @@ class AvriosCoordinator(DataUpdateCoordinator[AvriosUsage]):
                 translation_key="mileage_lower",
                 translation_placeholders={
                     "value": str(value),
-                    "previous": str(int(previous)),
+                    "previous": str(round(previous)),
                 },
             )
-        if previous is not None and value == int(round(previous)):
+        if previous is not None and value == round(previous):
             result = ReportResult(False, value, previous, "unchanged")
             self.last_result = result
             self.async_update_listeners()
             _LOGGER.debug("Mileage %s already reported, nothing to do", value)
             return result
+        max_increase = int(
+            self.config_entry.options.get(CONF_MAX_INCREASE, DEFAULT_MAX_INCREASE)
+        )
+        if previous is not None and max_increase and value - previous > max_increase:
+            # A too high value cannot be corrected from here: every correct
+            # value afterwards would be rejected as lower than reported.
+            result = ReportResult(False, value, previous, "implausible")
+            self.last_result = result
+            self.async_update_listeners()
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="mileage_implausible",
+                translation_placeholders={
+                    "value": str(value),
+                    "previous": str(round(previous)),
+                    "max_increase": str(max_increase),
+                },
+            )
 
         try:
             usage = await self.client.async_report_usage(

@@ -90,7 +90,7 @@ class AutoReporter:
                 options.get(CONF_MIN_CONNECTED_MINUTES, DEFAULT_MIN_CONNECTED_MINUTES)
             )
         )
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
         self._notification_id = f"{DOMAIN}_{entry.entry_id}_autoreport"
 
     @callback

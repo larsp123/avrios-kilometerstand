@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     EntitySelector,
@@ -38,6 +39,7 @@ from .api import (
 )
 from .const import (
     CONF_MAPPING_UUID,
+    CONF_MAX_INCREASE,
     CONF_MIN_CONNECTED_MINUTES,
     CONF_ODOMETER_ENTITY,
     CONF_REFRESH_BUTTON,
@@ -45,6 +47,7 @@ from .const import (
     CONF_TRIGGER_ENTITY,
     CONF_VEHICLE_NAME,
     CONF_WAIT_MINUTES,
+    DEFAULT_MAX_INCREASE,
     DEFAULT_MIN_CONNECTED_MINUTES,
     DEFAULT_WAIT_MINUTES,
     DOMAIN,
@@ -218,9 +221,28 @@ class AvriosConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for a new refresh token."""
+        """Ask for a new refresh token after it expired."""
+        return await self._async_replace_token(
+            "reauth_confirm", self._get_reauth_entry(), user_input
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the token without removing the integration.
+
+        The vehicle stays the same: it is the unique id of the entry and the
+        entities hang off it. A different vehicle is a new entry.
+        """
+        return await self._async_replace_token(
+            "reconfigure", self._get_reconfigure_entry(), user_input
+        )
+
+    async def _async_replace_token(
+        self, step_id: str, entry: ConfigEntry, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Validate a new token against the entry's vehicle and store it."""
         errors: dict[str, str] = {}
-        entry = self._get_reauth_entry()
         if user_input is not None:
             try:
                 token, _ = await validate_token(
@@ -237,7 +259,7 @@ class AvriosConfigFlow(ConfigFlow, domain=DOMAIN):
                     entry, data_updates={CONF_REFRESH_TOKEN: token}
                 )
         return self.async_show_form(
-            step_id="reauth_confirm",
+            step_id=step_id,
             data_schema=vol.Schema({vol.Required(CONF_REFRESH_TOKEN): TOKEN_SELECTOR}),
             description_placeholders={"vehicle": entry.title},
             errors=errors,
@@ -263,7 +285,9 @@ class AvriosOptionsFlow(OptionsFlowWithReload):
         schema = vol.Schema(
             {
                 vol.Optional(CONF_ODOMETER_ENTITY): EntitySelector(
-                    EntitySelectorConfig(domain="sensor")
+                    EntitySelectorConfig(
+                        domain="sensor", device_class=SensorDeviceClass.DISTANCE
+                    )
                 ),
                 vol.Optional(CONF_TRIGGER_ENTITY): EntitySelector(
                     EntitySelectorConfig(domain="binary_sensor")
@@ -290,6 +314,17 @@ class AvriosOptionsFlow(OptionsFlowWithReload):
                         max=120,
                         step=1,
                         unit_of_measurement="min",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_MAX_INCREASE, default=DEFAULT_MAX_INCREASE
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=100_000,
+                        step=100,
+                        unit_of_measurement="km",
                         mode=NumberSelectorMode.BOX,
                     )
                 ),

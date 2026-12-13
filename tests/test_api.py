@@ -4,13 +4,16 @@ from datetime import UTC, datetime
 import json
 import time
 
+import aiohttp
 import pytest
 
 from custom_components.avrios.api import (
+    AvriosApiError,
     AvriosAuthError,
     AvriosBlockedError,
     AvriosClient,
     format_api_date,
+    jwt_claims,
     parse_api_date,
     parse_usage,
     parse_vehicles,
@@ -182,3 +185,98 @@ async def test_403_is_not_auth(hass: HomeAssistant, aioclient_mock) -> None:
     client = AvriosClient(async_create_clientsession(hass), "rt-1")
     with pytest.raises(AvriosBlockedError):
         await client.async_get_last_usage(MAPPING)
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (403, "forbidden", AvriosApiError),
+        (500, "oops", AvriosApiError),
+        (200, "not json", AvriosApiError),
+    ],
+)
+async def test_request_errors(
+    hass: HomeAssistant, aioclient_mock, status: int, body: str, error: type
+) -> None:
+    """Server errors and broken answers raise an API error, not an auth error."""
+    aioclient_mock.post(f"{API_BASE_URL}{REFRESH_PATH}", cookies=_token_cookies())
+    aioclient_mock.get(USAGES_URL, status=status, text=body)
+    client = AvriosClient(async_create_clientsession(hass), "rt-1")
+    with pytest.raises(error):
+        await client.async_get_last_usage(MAPPING)
+
+
+async def test_connection_errors(hass: HomeAssistant, aioclient_mock) -> None:
+    """Network errors are wrapped for refresh and requests."""
+    aioclient_mock.post(f"{API_BASE_URL}{REFRESH_PATH}", exc=aiohttp.ClientError("x"))
+    client = AvriosClient(async_create_clientsession(hass), "rt-1")
+    with pytest.raises(AvriosApiError):
+        await client.async_refresh()
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{API_BASE_URL}{REFRESH_PATH}", cookies=_token_cookies())
+    aioclient_mock.get(USAGES_URL, exc=aiohttp.ClientError("x"))
+    with pytest.raises(AvriosApiError):
+        await client.async_get_last_usage(MAPPING)
+
+
+@pytest.mark.parametrize(
+    ("status", "cookies", "error"),
+    [
+        (403, None, AvriosApiError),
+        (500, None, AvriosApiError),
+        (200, {"app.rt": "rt-2"}, AvriosAuthError),
+    ],
+)
+async def test_refresh_errors(
+    hass: HomeAssistant, aioclient_mock, status: int, cookies, error: type
+) -> None:
+    """Refresh failures and answers without access token."""
+    aioclient_mock.post(
+        f"{API_BASE_URL}{REFRESH_PATH}", status=status, cookies=cookies, text="no"
+    )
+    client = AvriosClient(async_create_clientsession(hass), "rt-1")
+    with pytest.raises(error):
+        await client.async_refresh()
+
+
+async def test_expiry_from_jwt_and_empty_answers(
+    hass: HomeAssistant, aioclient_mock
+) -> None:
+    """Without app.at_exp the expiry comes from the JWT; empty bodies are ok."""
+    cookies = _token_cookies()
+    cookies["app.at_exp"] = "not a number"
+    aioclient_mock.post(f"{API_BASE_URL}{REFRESH_PATH}", cookies=cookies)
+    aioclient_mock.get(
+        f"{API_BASE_URL}/api/driverDashboard/assignedVehicles",
+        json=[{"vehicleDriverMapping": {"uuid": MAPPING}, "name": "Pool"}],
+    )
+    aioclient_mock.post(USAGES_URL, text="")
+    client = AvriosClient(async_create_clientsession(hass), "rt-1")
+    vehicles = await client.async_get_vehicles()
+    assert vehicles[0].mapping_uuid == MAPPING
+    assert client._access_exp > time.time() + 3000  # noqa: SLF001
+
+    when = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    usage = await client.async_report_usage(MAPPING, 200, when)
+    assert usage.value == 200
+    assert usage.date == when
+
+
+def test_parsers_are_defensive() -> None:
+    """Unexpected shapes never raise, they just yield nothing."""
+    assert jwt_claims(None) == {}
+    assert jwt_claims("no-jwt") == {}
+    assert jwt_claims("a.!!!notbase64!!!.c") == {}
+    assert jwt_claims("a.MTIz.c") == {}  # payload "123": valid JSON, no object
+    # broken time: the date part is still used
+    assert parse_api_date("2026-11-29T25:99") == datetime(2026, 11, 29, tzinfo=UTC)
+    assert parse_api_date(["list"]) is None
+    assert parse_api_date(1764374400) == datetime(2025, 11, 29, tzinfo=UTC)
+    assert parse_api_date("2026-11-29T10:00:00") == datetime(
+        2026, 11, 29, 10, tzinfo=UTC
+    )
+    assert format_api_date(datetime(2026, 1, 2, 3, 4, 5)) == "2026-01-02T03:04:05.000Z"
+    assert parse_vehicles({"unexpected": True}) == []
+    assert parse_vehicles(["not a dict"]) == []
+    assert parse_usage({"usageValue": "abc"}).value is None

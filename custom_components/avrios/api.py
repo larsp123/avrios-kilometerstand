@@ -43,7 +43,7 @@ _LOGGER = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 TOKEN_MARGIN_SECONDS = 60
-USER_AGENT = "HomeAssistant-Avrios/0.1 (+https://www.home-assistant.io)"
+USER_AGENT = "HomeAssistant-Avrios/0.2 (+https://www.home-assistant.io)"
 
 
 class AvriosError(Exception):
@@ -91,7 +91,9 @@ class AvriosUsage:
 
 def _b64url_json(segment: str) -> dict[str, Any]:
     padded = segment + "=" * (-len(segment) % 4)
-    return json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
+    decoded = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
+    # a payload that is valid JSON but not an object carries no claims
+    return decoded if isinstance(decoded, dict) else {}
 
 
 def jwt_claims(token: str | None) -> dict[str, Any]:
@@ -144,8 +146,9 @@ def _find_list(payload: Any) -> list[Any]:
         return payload
     if isinstance(payload, dict):
         for key in ("content", "items", "vehicles", "assignedVehicles", "data"):
-            if isinstance(payload.get(key), list):
-                return payload[key]
+            value = payload.get(key)
+            if isinstance(value, list):
+                return value
     return []
 
 
